@@ -1,0 +1,50 @@
+name: Build Volta
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: macos-latest
+            name: macOS
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache delle dipendenze (JUCE, NAM)
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: deps-${{ matrix.os }}-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Configura
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compila
+        run: cmake --build build --config Release --parallel --target Volta_Standalone
+
+      - name: Prepara il pacchetto (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp build/Volta_artefacts/Release/Standalone/Volta.exe dist/
+
+      - name: Prepara il pacchetto (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist
+          ditto -c -k --keepParent build/Volta_artefacts/Release/Standalone/Volta.app dist/Volta-macOS.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Volta-${{ matrix.name }}
+          path: dist
